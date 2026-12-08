@@ -1,0 +1,66 @@
+{
+  "welford": {
+    "eps": 1e-8,
+    "clip_z": 10.0,
+    "ddof": 0
+  },
+  "probe_mux": {
+    "max_probe_age_sec": 180.0,
+    "vessel_window_ttl_sec": 1800.0,
+    "decay_half_life_sec": 300.0,
+    "ph_bounds": [2.0, 13.5],
+    "temp_c_bounds": [15.0, 155.0],
+    "delta_e_bounds": [0.0, 35.0],
+    "gsm_baselines": [
+      {
+        "fabric_grade": "COMBED_COTTON_TWILL",
+        "gsm_min": 200.0,
+        "gsm_max": 280.0,
+        "base_delta_e": 0.68,
+        "base_ph": 10.8,
+        "base_temp_c": 62.0,
+        "sample_count": 420
+      },
+      {
+        "fabric_grade": "POLY_SPANDEX_JERSEY",
+        "gsm_min": 150.0,
+        "gsm_max": 210.0,
+        "base_delta_e": 0.54,
+        "base_ph": 5.1,
+        "base_temp_c": 128.0,
+        "sample_count": 615
+      },
+      {
+        "fabric_grade": "NYLON_TASLAN",
+        "gsm_min": 110.0,
+        "gsm_max": 165.0,
+        "base_delta_e": 0.61,
+        "base_ph": 5.8,
+        "base_temp_c": 98.0,
+        "sample_count": 310
+      },
+      {
+        "fabric_grade": "HEAVY_CANVAS",
+        "gsm_min": 280.0,
+        "gsm_max": 420.0,
+        "base_delta_e": 0.82,
+        "base_ph": 11.2,
+        "base_temp_c": 65.0,
+        "sample_count": 190
+      }
+    ]
+  },
+  "batch_packer": {
+    "temperature": 1.25,
+    "weights": [0.55, -0.35, 0.42, 0.28, -0.18, 0.22],
+    "bias": -0.40,
+    "ood_energy_threshold": -0.55,
+    "ood_distance_threshold": 4.2,
+    "calibration_ece_bins": 10
+  },
+  "leak_probe": {
+    "psi_bins": 5,
+    "ece_bins": 10,
+    "psi_alert_threshold": 0.25
+  }
+}

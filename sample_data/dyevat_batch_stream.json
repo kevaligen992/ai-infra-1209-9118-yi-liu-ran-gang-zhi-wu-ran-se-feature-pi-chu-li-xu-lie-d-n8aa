@@ -1,0 +1,161 @@
+{
+  "as_of_ts": "2026-12-07T10:30:00Z",
+  "lots": [
+    {
+      "lot_id": "LOT-202612-A01",
+      "vat_id": "VAT-01",
+      "fabric_grade": "POLY_SPANDEX_JERSEY",
+      "fabric_gsm": 185.0,
+      "schema_version": "v3",
+      "schema_payload": {
+        "liquor_ratio": 6.4,
+        "nozzle_pressure_kpa": 165.0,
+        "salt_curve_pts": [
+          {"t_min": 0.0, "g_per_l": 12.0},
+          {"t_min": 15.0, "g_per_l": 28.0},
+          {"t_min": 30.0, "g_per_l": 42.0},
+          {"t_min": 45.0, "g_per_l": 45.0}
+        ]
+      }
+    },
+    {
+      "lot_id": "LOT-202612-A02",
+      "vat_id": "VAT-02",
+      "fabric_grade": "COMBED_COTTON_TWILL",
+      "fabric_gsm": 240.0,
+      "schema_version": "v2",
+      "schema_payload": {
+        "lr_ratio_pct": 780.0,
+        "jet_dp_kpa": 132.0,
+        "salt_stages": [
+          [0.0, 20.0],
+          [20.0, 48.0],
+          [40.0, 62.0]
+        ]
+      }
+    },
+    {
+      "lot_id": "LOT-202612-A03",
+      "vat_id": "VAT-03",
+      "fabric_grade": "NYLON_TASLAN",
+      "fabric_gsm": 145.0,
+      "schema_version": "v1",
+      "schema_payload": {
+        "bath_volume_l": 2700.0,
+        "fabric_dry_kg": 300.0,
+        "pump_head_bar": 1.15,
+        "salt_dosage_kg": 54.0
+      }
+    }
+  ],
+  "ticks": [
+    {
+      "lot_id": "LOT-202612-A01",
+      "vat_id": "VAT-01",
+      "fabric_sku": "PSJ-185-NAVY",
+      "fabric_gsm": 185.0,
+      "event_ts": "2026-12-07T10:12:00Z",
+      "ingest_ts": "2026-12-07T10:12:02Z",
+      "bath_temp_c": 126.4,
+      "bath_ph": 5.05,
+      "delta_e": 0.58,
+      "nozzle_pressure_kpa": 162.0,
+      "liquor_ratio": 6.4,
+      "salt_g_per_l": 28.0,
+      "probe_status": "LIVE"
+    },
+    {
+      "lot_id": "LOT-202612-A01",
+      "vat_id": "VAT-01",
+      "fabric_sku": "PSJ-185-NAVY",
+      "fabric_gsm": 185.0,
+      "event_ts": "2026-12-07T18:28:00+08:00",
+      "ingest_ts": "2026-12-07T18:28:03+08:00",
+      "bath_temp_c": 128.1,
+      "bath_ph": 5.10,
+      "delta_e": 0.51,
+      "nozzle_pressure_kpa": 165.0,
+      "liquor_ratio": 6.4,
+      "salt_g_per_l": 42.0,
+      "probe_status": "LIVE"
+    },
+    {
+      "lot_id": "LOT-202612-A01",
+      "vat_id": "VAT-01",
+      "fabric_sku": "PSJ-185-NAVY",
+      "fabric_gsm": 185.0,
+      "event_ts": "2026-12-07T10:45:00Z",
+      "ingest_ts": "2026-12-07T10:45:02Z",
+      "bath_temp_c": 95.0,
+      "bath_ph": 6.80,
+      "delta_e": 0.19,
+      "nozzle_pressure_kpa": 140.0,
+      "liquor_ratio": 6.4,
+      "salt_g_per_l": 45.0,
+      "probe_status": "LIVE"
+    },
+    {
+      "lot_id": "LOT-202612-A02",
+      "vat_id": "VAT-02",
+      "fabric_sku": "CCT-240-CHARCOAL",
+      "fabric_gsm": 240.0,
+      "event_ts": "2026-12-07T10:15:00Z",
+      "ingest_ts": "2026-12-07T10:15:02Z",
+      "bath_temp_c": 61.2,
+      "bath_ph": 10.75,
+      "delta_e": 0.72,
+      "nozzle_pressure_kpa": 130.0,
+      "liquor_ratio": 7.8,
+      "salt_g_per_l": 48.0,
+      "probe_status": "LIVE"
+    },
+    {
+      "lot_id": "LOT-202612-A02",
+      "vat_id": "VAT-02",
+      "fabric_sku": "CCT-240-CHARCOAL",
+      "fabric_gsm": 240.0,
+      "event_ts": "2026-12-07T10:29:00Z",
+      "ingest_ts": "2026-12-07T10:29:01Z",
+      "bath_temp_c": 62.3,
+      "bath_ph": 10.82,
+      "delta_e": 0.66,
+      "nozzle_pressure_kpa": 132.0,
+      "liquor_ratio": 7.8,
+      "salt_g_per_l": 62.0,
+      "probe_status": "LIVE"
+    },
+    {
+      "lot_id": "LOT-202612-A03",
+      "vat_id": "VAT-03",
+      "fabric_sku": "NYT-145-OLIVE",
+      "fabric_gsm": 145.0,
+      "event_ts": "2026-12-07T10:18:00Z",
+      "ingest_ts": "2026-12-07T10:18:04Z",
+      "bath_temp_c": 97.6,
+      "bath_ph": 5.82,
+      "delta_e": 0.63,
+      "nozzle_pressure_kpa": 115.0,
+      "liquor_ratio": 9.0,
+      "salt_g_per_l": 20.0,
+      "probe_status": "LIVE"
+    }
+  ],
+  "assays": [
+    {
+      "lot_id": "LOT-202612-HIST-99",
+      "assay_ts": "2026-12-07T08:10:00Z",
+      "wash_fastness_grade": 4.5,
+      "rub_fastness_grade": 4.0,
+      "finished_delta_e": 0.44,
+      "pass_flag": true
+    },
+    {
+      "lot_id": "LOT-202612-A01",
+      "assay_ts": "2026-12-07T14:20:00Z",
+      "wash_fastness_grade": 4.0,
+      "rub_fastness_grade": 3.5,
+      "finished_delta_e": 0.89,
+      "pass_flag": false
+    }
+  ]
+}

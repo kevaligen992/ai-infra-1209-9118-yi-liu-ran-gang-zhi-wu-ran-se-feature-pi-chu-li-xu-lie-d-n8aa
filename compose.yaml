@@ -1,0 +1,18 @@
+services:
+  dye-vat-feats:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: dye-vat-feats:0.1.0
+    ports:
+      - "22118:8000"
+    environment:
+      DYE_VAT_DB_PATH: /app/data/dye_vat.sqlite
+      DYE_VAT_CONFIG_DIR: /app/configs
+      DYE_VAT_SAMPLE_DIR: /app/sample_data
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s

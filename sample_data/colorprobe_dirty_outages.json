@@ -1,0 +1,117 @@
+{
+  "as_of_ts": "2026-12-07T11:00:00Z",
+  "lots": [
+    {
+      "lot_id": "LOT-202612-D01",
+      "vat_id": "VAT-01",
+      "fabric_grade": "POLY_SPANDEX_JERSEY",
+      "fabric_gsm": 190.0,
+      "schema_version": "v1",
+      "schema_payload": {
+        "bath_volume_l": 1950.0,
+        "fabric_dry_kg": 300.0,
+        "pump_head_bar": 1.6,
+        "salt_dosage_kg": 39.0
+      }
+    },
+    {
+      "lot_id": "LOT-202612-D02",
+      "vat_id": "VAT-04",
+      "fabric_grade": "COMBED_COTTON_TWILL",
+      "fabric_gsm": 235.0,
+      "schema_version": "v3",
+      "schema_payload": {
+        "liquor_ratio": 7.5,
+        "nozzle_pressure_kpa": 148.0,
+        "salt_curve_pts": [
+          {"t_min": 0.0, "g_per_l": 15.0},
+          {"t_min": 30.0, "g_per_l": 50.0}
+        ]
+      }
+    },
+    {
+      "lot_id": "LOT-202612-D03-OOD",
+      "vat_id": "VAT-02",
+      "fabric_grade": "HEAVY_CANVAS",
+      "fabric_gsm": 340.0,
+      "schema_version": "v2",
+      "schema_payload": {
+        "lr_ratio_pct": 1450.0,
+        "jet_dp_kpa": 240.0,
+        "salt_stages": [[0.0, 95.0], [20.0, 125.0]]
+      }
+    }
+  ],
+  "ticks": [
+    {
+      "lot_id": "LOT-202612-D01",
+      "vat_id": "VAT-01",
+      "fabric_sku": "PSJ-190-BLK",
+      "fabric_gsm": 190.0,
+      "event_ts": "2026-12-07T10:58:00Z",
+      "ingest_ts": "2026-12-07T10:58:02Z",
+      "bath_temp_c": 127.5,
+      "bath_ph": 5.15,
+      "delta_e": 0.56,
+      "nozzle_pressure_kpa": 160.0,
+      "liquor_ratio": 6.5,
+      "salt_g_per_l": 20.0,
+      "probe_status": "LIVE"
+    },
+    {
+      "lot_id": "LOT-202612-D01",
+      "vat_id": "VAT-01",
+      "fabric_sku": "PSJ-190-BLK",
+      "fabric_gsm": 190.0,
+      "event_ts": "2026-12-07T10:59:30Z",
+      "ingest_ts": "2026-12-07T10:59:32Z",
+      "bath_temp_c": 127.5,
+      "bath_ph": 5.15,
+      "delta_e": -3.2,
+      "nozzle_pressure_kpa": 160.0,
+      "liquor_ratio": 6.5,
+      "salt_g_per_l": 20.0,
+      "probe_status": "OFFLINE"
+    },
+    {
+      "lot_id": "LOT-202612-D02",
+      "vat_id": "VAT-04",
+      "fabric_sku": "CCT-235-SAGE",
+      "fabric_gsm": 235.0,
+      "event_ts": "2026-12-07T10:20:00Z",
+      "ingest_ts": "2026-12-07T10:20:03Z",
+      "bath_temp_c": 62.0,
+      "bath_ph": 99.0,
+      "delta_e": 0.70,
+      "nozzle_pressure_kpa": 148.0,
+      "liquor_ratio": 7.5,
+      "salt_g_per_l": 50.0,
+      "probe_status": "DEGRADED"
+    },
+    {
+      "lot_id": "LOT-202612-D03-OOD",
+      "vat_id": "VAT-02",
+      "fabric_sku": "HCV-340-INDIGO",
+      "fabric_gsm": 340.0,
+      "event_ts": "2026-12-07T10:58:00Z",
+      "ingest_ts": "2026-12-07T10:58:01Z",
+      "bath_temp_c": 152.0,
+      "bath_ph": 12.9,
+      "delta_e": 29.5,
+      "nozzle_pressure_kpa": 240.0,
+      "liquor_ratio": 14.5,
+      "salt_g_per_l": 125.0,
+      "probe_status": "LIVE"
+    }
+  ],
+  "assays": [
+    {
+      "lot_id": "LOT-202612-D01",
+      "assay_ts": "2026-12-07T15:30:00Z",
+      "wash_fastness_grade": 3.0,
+      "rub_fastness_grade": 3.0,
+      "finished_delta_e": 1.45,
+      "pass_flag": false
+    }
+  ]
+}

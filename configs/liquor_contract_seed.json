@@ -1,0 +1,31 @@
+{
+  "contract_id": "dyevat-liquor-std",
+  "version": 1,
+  "schema_generation": "v3",
+  "actor": "dyehouse-seed",
+  "notes": "Initial overflow jet dyeing liquor ratio and nozzle pressure contract",
+  "policy_payload": {
+    "liquor_bins": {
+      "edges": [4.5, 6.0, 8.5, 12.0],
+      "labels": ["ULTRA_LOW_LR", "LOW_LR", "STANDARD_LR", "HIGH_LR", "EXCESS_LR"]
+    },
+    "pressure_bins": {
+      "edges": [80.0, 140.0, 210.0],
+      "labels": ["GENTLE_JET", "MEDIUM_JET", "HIGH_SHEAR_JET", "OVER_PRESSURE"]
+    },
+    "salt_curve_knots": [0.0, 15.0, 30.0, 45.0, 60.0],
+    "transform_dag": {
+      "liquor_norm": [],
+      "pressure_norm": [],
+      "salt_auc": ["liquor_norm"],
+      "dye_intensity_idx": ["liquor_norm", "pressure_norm", "salt_auc"]
+    },
+    "gsm_baseline_overrides": {
+      "POLY_SPANDEX_JERSEY": {
+        "base_delta_e": 0.54,
+        "base_ph": 5.1,
+        "base_temp_c": 128.0
+      }
+    }
+  }
+}

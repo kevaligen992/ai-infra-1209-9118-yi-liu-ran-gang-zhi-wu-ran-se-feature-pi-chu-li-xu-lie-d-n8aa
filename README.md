@@ -12,6 +12,9 @@
 - **SQLite WAL 契约台账（`textile_contract_vault`）**：通过 `BEGIN IMMEDIATE` 事务与 `expected_version` 乐观锁执行契约升级与回滚，向桥接器、探头多路器与审计链广播 `config_hash` 失效事件。
 - **哈希链特征溯源（`dyevat_feat_audit`）**：基于 SHA-256 链式摘要持久化每次特征帧生成记录，支持全链篡改检测与原子 JSON 快照导出。
 - **离线防漏与漂移探针（`shade_leak_probe`）**：按机台与克重分桶统计 PR-AUC、ROC-AUC、ECE 与 PSI 漂移，隔离空桶与全负样本桶。
+- **掉电续跑与重连跃变抑制（`vat_resume_guard`）**：按 `vat_id` 维护有界环形检查点（缸数/历史双上限），稳健 MAD 对探头重连首帧执行接受/混合/保持三级裁定，阻断首帧跃变误停缸，并按单趟基线输出续跑时间与内存预算门。
+- **节拍-色相系统裁定（`cadence_hue_arbiter`）**：纯单缸无状态决策，安全/OOD 硬门强制隔离；真丝高定等色相关键等级禁用车间均线顶替、等待回稳保真，可替代等级才在节拍占优时启用均线兜底。
+- **可核对染缸特征单**：每缸输出锚定审计哈希链的 SHA-256 特征摘要，附邻缸清单与隔离标志，支持逐缸离线复核。
 
 ## 快速运行
 
@@ -22,6 +25,10 @@ PYTHONPATH=src python3 -m unittest discover -s tests -p "test_*.py" -v
 # 运行标准演示与退化故障演练 CLI
 PYTHONPATH=src python3 -m dye_vat_feats.cli demo
 PYTHONPATH=src python3 -m dye_vat_feats.cli degraded
+
+# 导出按缸续跑检查点（可先处理一批再导出），或对单缸执行节拍/色相裁定
+PYTHONPATH=src python3 -m dye_vat_feats.cli resume-checkpoint --after-input sample_data/dyevat_batch_stream.json
+PYTHONPATH=src python3 -m dye_vat_feats.cli arbitrate --input /path/to/vat_arbitration.json
 
 # 启动 HTTP JSON API 服务（默认端口 8000）
 PYTHONPATH=src python3 -m dye_vat_feats.server --host 127.0.0.1 --port 8000
@@ -48,3 +55,6 @@ curl -s http://127.0.0.1:22118/healthz
 | `POST` | `/api/shade-probe/evaluate` | 运行离线分桶防穿越与漂移探针 |
 | `GET` | `/api/provenance/verify` | 校验特征溯源 SHA-256 哈希链 |
 | `POST` | `/api/provenance/snapshot` | 原子导出审计链 JSON 快照 |
+| `GET` | `/api/resume/checkpoint` | 导出有界的按缸掉电续跑检查点与摘要 |
+| `POST` | `/api/resume/restore` | 从检查点恢复按缸续跑状态（拒绝跨缸状态） |
+| `POST` | `/api/cadence-hue/arbitrate` | 系统裁定节拍兜底与色相保真 |

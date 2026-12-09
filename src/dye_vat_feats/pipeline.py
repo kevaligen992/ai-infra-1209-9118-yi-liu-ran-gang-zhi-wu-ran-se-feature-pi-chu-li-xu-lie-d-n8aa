@@ -12,7 +12,13 @@ from dye_vat_feats.colorprobe_outage_mux import (
     FabricGsmBaseline,
     ProbeMuxConfig,
 )
-from dye_vat_feats.dyehouse_wal_db import DyehouseWalStore
+from dye_vat_feats.cadence_hue_arbiter import (
+    ArbiterConfig,
+    CadenceHueArbiter,
+    FabricHuePolicy,
+    VatArbitrationInput,
+)
+from dye_vat_feats.dyehouse_wal_db import DyehouseWalStore, compute_sha256
 from dye_vat_feats.dyevat_feat_audit import DyeVatFeatAudit
 from dye_vat_feats.dyevat_stream_guard import (
     ColorfastnessAssay,
@@ -34,6 +40,13 @@ from dye_vat_feats.textile_contract_vault import (
     ContractUpgradeRequest,
     InvalidationEvent,
     TextileContractVault,
+)
+from dye_vat_feats.vat_resume_guard import (
+    JumpGuardConfig,
+    ResumeBudgetConfig,
+    SafetyEnvelope,
+    ShadeReading,
+    VatResumeGuard,
 )
 
 
@@ -85,6 +98,8 @@ class DyeVatPipeline:
         self.batch_packer = JetDyeBatchPacker(
             BatchPackerConfig.from_dict(self.policy_cfg.get("batch_packer", {}))
         )
+        self.resume_guard = self._build_resume_guard()
+        self.arbiter = self._build_arbiter()
         self.audit = DyeVatFeatAudit(self.store, active_config_hash=seeded.config_hash)
         self.leak_probe = ShadeLeakProbe(
             ProbeEvalConfig.from_dict(self.policy_cfg.get("leak_probe", {}))
@@ -140,6 +155,28 @@ class DyeVatPipeline:
                 merged.update(overrides[grade])
             baselines.append(FabricGsmBaseline.from_dict(merged, config_hash=config_hash))
         return baselines
+
+    def _build_resume_guard(self) -> VatResumeGuard:
+        rg_cfg = self.policy_cfg.get("resume_guard", {})
+        jump = JumpGuardConfig.from_dict(rg_cfg.get("jump_guard", {}))
+        budget = ResumeBudgetConfig.from_dict(rg_cfg.get("budget", {}))
+        envelope = SafetyEnvelope.from_dict(rg_cfg.get("safety_envelope", {}))
+        return VatResumeGuard(
+            jump_config=jump,
+            budget_config=budget,
+            safety_envelope=envelope,
+        )
+
+    def _build_arbiter(self) -> CadenceHueArbiter:
+        arb_cfg = self.policy_cfg.get("cadence_hue_arbiter", {})
+        policies: dict[str, FabricHuePolicy] = {}
+        for entry in arb_cfg.get("fabric_policies", {}).values():
+            policy = FabricHuePolicy.from_dict(entry)
+            policies[policy.fabric_grade] = policy
+        config = ArbiterConfig.from_dict(arb_cfg.get("config", {}), policies=policies)
+        if not policies:
+            return CadenceHueArbiter(config=config)
+        return CadenceHueArbiter(config=config, policies=policies)
 
     def _wire_invalidation_subscribers(self) -> None:
         def _on_bridge_invalidation(event: InvalidationEvent) -> None:
@@ -283,8 +320,11 @@ class DyeVatPipeline:
                 spec=spec,
             )
 
-            # Resolve probe steps chronologically to preserve causal vessel buffer order
+            # Resolve probe steps chronologically to preserve causal vessel buffer order,
+            # then pass every resolved reading through the per-vat resume guard so that a
+            # reconnect first-frame jump is suppressed before it can reach normalization.
             step_mux_results = []
+            resume_evaluations = []
             for step in pit_frame.ordered_tick_steps:
                 res = self.probe_mux.resolve(
                     lot_id=lot_id,
@@ -300,37 +340,57 @@ class DyeVatPipeline:
                     config_hash=active.config_hash,
                 )
                 step_mux_results.append(res)
+                reading = ShadeReading(
+                    epoch=float(step["event_epoch"]),
+                    delta_e=float(res.delta_e),
+                    bath_ph=float(res.bath_ph),
+                    bath_temp_c=float(res.bath_temp_c),
+                    probe_status=str(step["probe_status"]),
+                )
+                resume_evaluations.append(self.resume_guard.ingest(vat_id, reading))
 
             if not step_mux_results:
-                step_mux_results.append(
-                    self.probe_mux.resolve(
-                        lot_id=lot_id,
-                        vat_id=vat_id,
-                        fabric_grade=fabric_grade,
-                        fabric_gsm=fabric_gsm,
-                        as_of_epoch=as_of_epoch,
-                        probe_epoch=None,
-                        delta_e=None,
-                        bath_ph=None,
-                        bath_temp_c=None,
-                        probe_status="OFFLINE",
-                        config_hash=active.config_hash,
-                    )
+                offline_mux = self.probe_mux.resolve(
+                    lot_id=lot_id,
+                    vat_id=vat_id,
+                    fabric_grade=fabric_grade,
+                    fabric_gsm=fabric_gsm,
+                    as_of_epoch=as_of_epoch,
+                    probe_epoch=None,
+                    delta_e=None,
+                    bath_ph=None,
+                    bath_temp_c=None,
+                    probe_status="OFFLINE",
+                    config_hash=active.config_hash,
                 )
+                step_mux_results.append(offline_mux)
+                offline_reading = ShadeReading(
+                    epoch=as_of_epoch,
+                    delta_e=float(offline_mux.delta_e),
+                    bath_ph=float(offline_mux.bath_ph),
+                    bath_temp_c=float(offline_mux.bath_temp_c),
+                    probe_status="OFFLINE",
+                )
+                resume_evaluations.append(self.resume_guard.ingest(vat_id, offline_reading))
 
             final_mux = step_mux_results[-1]
+            final_resume = resume_evaluations[-1]
             step_vectors: list[list[float]] = []
             last_norm = None
             lr_norm = (bridged.liquor_ratio - 7.0) / 3.0
             pr_norm = (bridged.nozzle_pressure_kpa - 140.0) / 60.0
             salt_norm = (bridged.salt_peak_g_per_l - 40.0) / 30.0
 
-            for mux_res in step_mux_results:
+            for mux_res, resume_eval in zip(step_mux_results, resume_evaluations):
+                # Use the reconnect-aware accepted reading (held/blended) rather than the raw
+                # mux value, keeping a spurious post-outage jump out of the per-vat statistics.
+                accepted = resume_eval.accepted_reading
                 norm_vec = self.welford.update_and_normalize_shade(
                     lot_id=lot_id,
-                    delta_e=mux_res.delta_e,
-                    bath_ph=mux_res.bath_ph,
-                    bath_temp_c=mux_res.bath_temp_c,
+                    delta_e=accepted.delta_e,
+                    bath_ph=accepted.bath_ph,
+                    bath_temp_c=accepted.bath_temp_c,
+                    vat_id=vat_id,
                 )
                 last_norm = norm_vec
                 step_vectors.append(
@@ -348,18 +408,20 @@ class DyeVatPipeline:
                 lot_id=lot_id,
                 vat_id=vat_id,
                 steps=step_vectors,
-                raw_delta_e=final_mux.delta_e,
-                raw_ph=final_mux.bath_ph,
-                raw_temp_c=final_mux.bath_temp_c,
+                raw_delta_e=final_resume.accepted_reading.delta_e,
+                raw_ph=final_resume.accepted_reading.bath_ph,
+                raw_temp_c=final_resume.accepted_reading.bath_temp_c,
             )
             sequence_samples.append(seq_sample)
             lot_intermediates.append(
                 {
                     "lot_id": lot_id,
                     "vat_id": vat_id,
+                    "fabric_grade": fabric_grade,
                     "pit_frame": pit_frame,
                     "bridged": bridged,
                     "probe_mux": final_mux,
+                    "resume_eval": final_resume,
                     "welford": last_norm,
                 }
             )
@@ -372,19 +434,45 @@ class DyeVatPipeline:
                 "max_batch_invariance_delta": 0.0,
             }
 
-        batched_out = self.batch_packer.pack_and_score(sequence_samples)
+        safety_breaches = [
+            bool(meta["resume_eval"].safety_breach_codes) for meta in lot_intermediates
+        ]
+        batched_out = self.batch_packer.pack_and_score(
+            sequence_samples, safety_breaches=safety_breaches
+        )
         frames_out: list[dict[str, Any]] = []
         max_inv_delta = 0.0
 
         for idx, meta in enumerate(lot_intermediates):
-            single_out = self.batch_packer.pack_and_score([sequence_samples[idx]])
+            single_out = self.batch_packer.pack_and_score(
+                [sequence_samples[idx]], safety_breaches=[safety_breaches[idx]]
+            )
             inv_delta = abs(batched_out.sample_probabilities[idx] - single_out.sample_probabilities[0])
             max_inv_delta = max(max_inv_delta, inv_delta)
 
             pit = meta["pit_frame"]
             bridged = meta["bridged"]
             mux = meta["probe_mux"]
+            resume_eval = meta["resume_eval"]
             welford_vec = meta["welford"]
+
+            step_count = max(1, len(step_mux_results))
+            imputed_steps = sum(1 for r in step_mux_results if r.is_imputed)
+            imputed_ratio = round(imputed_steps / step_count, 6) if step_count else 0.0
+            safety_breach = bool(resume_eval.safety_breach_codes)
+            arb_input = VatArbitrationInput(
+                vat_id=meta["vat_id"],
+                lot_id=meta["lot_id"],
+                fabric_grade=meta["fabric_grade"],
+                observed_delta_e=float(resume_eval.accepted_reading.delta_e),
+                confidence_weight=float(mux.confidence_weight),
+                imputed_step_ratio=imputed_ratio,
+                probe_tier=mux.selected_tier.value,
+                cadence_pressure=float(batch_payload.get("cadence_pressure", 0.5)),
+                ood_flagged=bool(batched_out.ood_flags[idx]),
+                safety_breach=safety_breach,
+            )
+            arb_decision = self.arbiter.arbitrate(arb_input)
 
             frame_record = {
                 "lot_id": meta["lot_id"],
@@ -419,6 +507,14 @@ class DyeVatPipeline:
                     "confidence_weight": mux.confidence_weight,
                     "reason_codes": mux.reason_codes,
                 },
+                "resume_guard": {
+                    "reconnect_decision": resume_eval.decision.value,
+                    "accepted_delta_e": resume_eval.accepted_reading.delta_e,
+                    "raw_delta_e": resume_eval.raw_reading.delta_e,
+                    "max_jump_sigma": resume_eval.max_jump_sigma,
+                    "safety_breach_codes": resume_eval.safety_breach_codes,
+                    "reason_codes": resume_eval.reason_codes,
+                },
                 "welford_norm": {
                     "z_delta_e": welford_vec.z_delta_e,
                     "z_bath_ph": welford_vec.z_bath_ph,
@@ -431,9 +527,11 @@ class DyeVatPipeline:
                     "free_energy": batched_out.free_energies[idx],
                     "feature_distance": batched_out.feature_distances[idx],
                     "ood_flagged": batched_out.ood_flags[idx],
+                    "safety_gate_flagged": batched_out.safety_gate_flags[idx],
                     "batch_invariance_delta": round(inv_delta, 12),
                     "reason_codes": list(batched_out.reason_codes[idx]),
                 },
+                "cadence_hue_arbitration": arb_decision.to_dict(),
             }
             audit_entry = self.audit.record_feature_frame(
                 lot_id=meta["lot_id"],
@@ -447,13 +545,51 @@ class DyeVatPipeline:
             )
             frame_record["audit_entry_hash"] = audit_entry.entry_hash
             frame_record["audit_seq_no"] = audit_entry.seq_no
+
+            # Verifiable per-vat feature sheet: self-describing digest anchored into the audit chain.
+            sheet_body = {
+                "vat_id": meta["vat_id"],
+                "lot_id": meta["lot_id"],
+                "as_of_iso": pit.as_of_iso,
+                "config_hash": active.config_hash,
+                "contract_version": active.version,
+                "canonical_features": frame_record["schema_bridge"],
+                "shade_resolution": frame_record["probe_mux"],
+                "resume_guard": frame_record["resume_guard"],
+                "welford_norm": frame_record["welford_norm"],
+                "batch_scoring": frame_record["batch_scoring"],
+                "arbitration": frame_record["cadence_hue_arbitration"],
+                "audit_seq_no": audit_entry.seq_no,
+                "audit_entry_hash": audit_entry.entry_hash,
+            }
+            frame_record["feature_sheet"] = {
+                "vat_id": meta["vat_id"],
+                "lot_id": meta["lot_id"],
+                "sheet_digest": compute_sha256(sheet_body),
+                "audit_entry_hash": audit_entry.entry_hash,
+                "audit_seq_no": audit_entry.seq_no,
+                "isolated_from_neighbor_vats": True,
+                "neighbor_vat_ids": list(self.resume_guard.neighbor_vat_ids(meta["vat_id"])),
+            }
             frames_out.append(frame_record)
 
+        budget_report = self.resume_guard.evaluate_budget(as_of_epoch)
         return {
             "contract_version": active.version,
             "config_hash": active.config_hash,
             "degraded_memory_fallback": self.store.degraded_memory_fallback,
             "max_batch_invariance_delta": round(max_inv_delta, 12),
+            "resume_budget": {
+                "status": budget_report.status.value,
+                "elapsed_sec": budget_report.elapsed_sec,
+                "baseline_runtime_sec": budget_report.baseline_runtime_sec,
+                "elapsed_ratio": budget_report.elapsed_ratio,
+                "tracked_vat_count": budget_report.tracked_vat_count,
+                "total_checkpoint_samples": budget_report.total_checkpoint_samples,
+                "eviction_count": budget_report.eviction_count,
+                "reason_codes": budget_report.reason_codes,
+            },
+            "resume_checkpoint_digest": self.resume_guard.checkpoint_digest(),
             "frames": frames_out,
         }
 
@@ -528,6 +664,30 @@ class DyeVatPipeline:
                 for s in report.slice_reports
             ],
         }
+
+    def export_resume_checkpoint(self) -> dict[str, Any]:
+        """Export bounded per-vat resume state with a tamper-check digest."""
+        return {
+            "checkpoint_digest": self.resume_guard.checkpoint_digest(),
+            "tracked_vat_count": self.resume_guard.tracked_vat_count,
+            "total_checkpoint_samples": self.resume_guard.total_checkpoint_samples(),
+            "eviction_count": self.resume_guard.eviction_count,
+            "vats": self.resume_guard.export_checkpoints(),
+        }
+
+    def restore_resume_checkpoint(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Rehydrate per-vat resume state after a power-loss restart."""
+        vats = payload.get("vats", payload)
+        restored = self.resume_guard.load_checkpoints(vats)
+        return {
+            "restored_vat_count": restored,
+            "checkpoint_digest": self.resume_guard.checkpoint_digest(),
+        }
+
+    def arbitrate_vat(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Run the standalone cadence-vs-hue arbitration for one degraded vat."""
+        decision = self.arbiter.arbitrate(VatArbitrationInput.from_dict(payload))
+        return decision.to_dict()
 
     def verify_audit_chain(self) -> dict[str, Any]:
         rep = self.audit.verify_chain()

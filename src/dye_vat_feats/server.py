@@ -12,9 +12,11 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+from dye_vat_feats.cadence_hue_arbiter import ArbiterError
 from dye_vat_feats.liquor_schema_bridge import SchemaContractError, SchemaCycleError
 from dye_vat_feats.pipeline import DyeVatPipeline
 from dye_vat_feats.textile_contract_vault import ContractNotFoundError, StaleContractVersionError
+from dye_vat_feats.vat_resume_guard import ResumeGuardError
 
 ROUTE_TABLE = [
     {"method": "GET", "path": "/healthz", "description": "Service liveness and SQLite WAL status"},
@@ -27,6 +29,9 @@ ROUTE_TABLE = [
     {"method": "POST", "path": "/api/shade-probe/evaluate", "description": "Offline leakage and drift probe"},
     {"method": "GET", "path": "/api/provenance/verify", "description": "Verify SHA-256 provenance chain"},
     {"method": "POST", "path": "/api/provenance/snapshot", "description": "Export atomic provenance snapshot"},
+    {"method": "GET", "path": "/api/resume/checkpoint", "description": "Export bounded per-vat power-loss resume checkpoint"},
+    {"method": "POST", "path": "/api/resume/restore", "description": "Rehydrate per-vat resume state from a checkpoint"},
+    {"method": "POST", "path": "/api/cadence-hue/arbitrate", "description": "System arbitration of cadence fallback vs hue fidelity"},
 ]
 
 
@@ -95,6 +100,12 @@ class DyeVatHttpApp:
                 if verb == "POST" and path == "/api/provenance/snapshot":
                     target = body.get("target_path", "./data/provenance_snapshot.json")
                     return HTTPStatus.OK, self.pipeline.export_audit_snapshot(target)
+                if verb == "GET" and path == "/api/resume/checkpoint":
+                    return HTTPStatus.OK, self.pipeline.export_resume_checkpoint()
+                if verb == "POST" and path == "/api/resume/restore":
+                    return HTTPStatus.OK, self.pipeline.restore_resume_checkpoint(body)
+                if verb == "POST" and path == "/api/cadence-hue/arbitrate":
+                    return HTTPStatus.OK, self.pipeline.arbitrate_vat(body)
                 return HTTPStatus.NOT_FOUND, {"error": "ROUTE_NOT_FOUND", "path": path, "method": verb}
         except StaleContractVersionError as exc:
             return HTTPStatus.CONFLICT, {
@@ -111,7 +122,14 @@ class DyeVatHttpApp:
                 "cycle_path": exc.cycle_path,
                 "detail": str(exc),
             }
-        except (SchemaContractError, KeyError, TypeError, ValueError) as exc:
+        except (
+            SchemaContractError,
+            ArbiterError,
+            ResumeGuardError,
+            KeyError,
+            TypeError,
+            ValueError,
+        ) as exc:
             return HTTPStatus.BAD_REQUEST, {"error": type(exc).__name__, "detail": str(exc)}
 
     def close(self) -> None:

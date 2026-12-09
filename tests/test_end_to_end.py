@@ -121,6 +121,13 @@ class TestEndToEndDyeVatFeats(unittest.TestCase):
                 st, routes = app.dispatch("GET", "/routes")
                 self.assertEqual(st, 200)
                 self.assertGreaterEqual(len(routes["routes"]), 8)
+                route_paths = {r["path"] for r in routes["routes"]}
+                for new_route in (
+                    "/api/resume/checkpoint",
+                    "/api/resume/restore",
+                    "/api/cadence-hue/arbitrate",
+                ):
+                    self.assertIn(new_route, route_paths)
 
                 batch_payload = json.loads((PROJECT_ROOT / "sample_data/dyevat_batch_stream.json").read_text(encoding="utf-8"))
                 st, assembled = app.dispatch("POST", "/api/dyeframe/assemble", batch_payload)
@@ -159,6 +166,28 @@ class TestEndToEndDyeVatFeats(unittest.TestCase):
                 st, ver = app.dispatch("GET", "/api/provenance/verify")
                 self.assertEqual(st, 200)
                 self.assertTrue(ver["valid"])
+
+                st, arb = app.dispatch(
+                    "POST",
+                    "/api/cadence-hue/arbitrate",
+                    {
+                        "vat_id": "VAT-S",
+                        "lot_id": "LOT-S",
+                        "fabric_grade": "SILK_HAUTE_COUTURE",
+                        "observed_delta_e": 1.4,
+                        "confidence_weight": 0.4,
+                        "imputed_step_ratio": 0.6,
+                        "probe_tier": "TIER2_VESSEL_WINDOW",
+                        "cadence_pressure": 0.95,
+                    },
+                )
+                self.assertEqual(st, 200)
+                self.assertEqual(arb["verdict"], "PRESERVE_HUE_WAIT_STABILIZE")
+                self.assertFalse(arb["workshop_mean_applied"])
+
+                st, ckpt = app.dispatch("GET", "/api/resume/checkpoint")
+                self.assertEqual(st, 200)
+                self.assertEqual(len(ckpt["checkpoint_digest"]), 64)
             finally:
                 app.close()
 

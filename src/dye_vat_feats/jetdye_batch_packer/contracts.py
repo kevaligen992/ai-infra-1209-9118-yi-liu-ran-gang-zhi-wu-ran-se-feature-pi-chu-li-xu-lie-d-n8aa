@@ -81,6 +81,7 @@ class PackedBatchOutput:
     feature_distances: tuple[float, ...]
     ood_flags: tuple[bool, ...]
     reason_codes: tuple[tuple[str, ...], ...] = field(default_factory=tuple)
+    safety_gate_flags: tuple[bool, ...] = field(default_factory=tuple)
 
 
 @dataclass(frozen=True)

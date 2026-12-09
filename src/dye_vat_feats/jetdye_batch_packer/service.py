@@ -137,23 +137,35 @@ class JetDyeBatchPacker:
             tuple(reasons),
         )
 
-    def pack_and_score(self, samples: Sequence[FeatureSequenceSample]) -> PackedBatchOutput:
+    def pack_and_score(
+        self,
+        samples: Sequence[FeatureSequenceSample],
+        safety_breaches: Sequence[bool] | None = None,
+    ) -> PackedBatchOutput:
         padded, masks, max_len, feat_dim = self._pad_batch(samples)
+        if safety_breaches is not None and len(safety_breaches) != len(samples):
+            raise BatchPackerError("safety_breaches length must match the number of samples")
         scores: list[float] = []
         probs: list[float] = []
         energies: list[float] = []
         dists: list[float] = []
         oods: list[bool] = []
         reasons: list[tuple[str, ...]] = []
+        safety_flags: list[bool] = []
 
         for idx in range(len(samples)):
             sc, pr, en, dt, ood, rsn = self._score_masked_row(padded[idx], masks[idx], feat_dim)
+            safety_hit = bool(safety_breaches[idx]) if safety_breaches is not None else False
+            if safety_hit:
+                ood = True
+                rsn = tuple(rsn) + ("SAFETY_ENVELOPE_OOD_GATE",)
             scores.append(sc)
             probs.append(pr)
             energies.append(en)
             dists.append(dt)
             oods.append(ood)
             reasons.append(rsn)
+            safety_flags.append(safety_hit)
 
         return PackedBatchOutput(
             batch_size=len(samples),
@@ -167,6 +179,7 @@ class JetDyeBatchPacker:
             feature_distances=tuple(dists),
             ood_flags=tuple(oods),
             reason_codes=tuple(reasons),
+            safety_gate_flags=tuple(safety_flags),
         )
 
     @staticmethod

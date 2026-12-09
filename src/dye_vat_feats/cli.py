@@ -51,6 +51,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     aud_p = sub.add_parser("audit-verify", help="Verify SHA-256 hash chain and optional snapshot export")
     aud_p.add_argument("--export", default=None, help="Optional snapshot JSON output path")
+
+    ckpt_p = sub.add_parser("resume-checkpoint", help="Export bounded per-vat power-loss resume checkpoint")
+    ckpt_p.add_argument("--after-input", default=None, help="Optional batch JSON to process first")
+
+    arb_p = sub.add_parser("arbitrate", help="Arbitrate cadence fallback vs hue fidelity for one vat")
+    arb_p.add_argument("--input", required=True, help="Path to a single-vat arbitration JSON file")
     return parser
 
 
@@ -91,6 +97,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             result = {"audit_chain": pipeline.verify_audit_chain()}
             if args.export:
                 result["snapshot"] = pipeline.export_audit_snapshot(args.export)
+        elif args.command == "resume-checkpoint":
+            if args.after_input:
+                pipeline.process_dye_batch(_load_json(args.after_input))
+            result = pipeline.export_resume_checkpoint()
+        elif args.command == "arbitrate":
+            result = pipeline.arbitrate_vat(_load_json(args.input))
         else:
             parser.error(f"Unknown command: {args.command}")
             return 2

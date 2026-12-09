@@ -42,6 +42,22 @@ $$\delta = x_n - \mu_{n-1}, \quad \mu_n = \mu_{n-1} + \frac{\delta}{n}, \quad M_
 - **PR-AUC**：非空全负样本桶明确返回 `0.0` 与状态码 `ALL_NEGATIVE_BUCKET`；空桶返回 `None` 与 `EMPTY_BUCKET`。
 - **PSI 漂移**：对直方图比例设置下限 $\varepsilon = 10^{-6}$，避免 $\log(0)$ 或 `0/0`。
 
+### 2.4 掉电续跑、有界检查点与重连首帧跃变抑制 (`vat_resume_guard`)
+- **严格缸隔离**：所有续跑状态以 `vat_id` 为键，故障缸的断连/重连与稳定历史不得写入任何邻缸；检查点载入时校验 `vat_id` 键与 `isolated` 标志，跨缸状态直接抛出 `ResumeGuardError`。
+- **有界内存**：每缸稳定历史为容量 `max_checkpoint_per_vat` 的环形缓冲；在跟踪缸数达到 `max_tracked_vats` 时淘汰最久空闲缸，并累计 `eviction_count`，保证内存上界不随流长度增长。
+- **重连首帧裁定**：以稳健 MAD（下限 `mad_floor`）将重连首帧与最近稳定读数比较，$\sigma_{\max} \ge$ `hard_jump_sigma` 或触发安全包络则 `HOLD_LAST_STABLE`，介于 `soft/hard` 之间则按 `blend_alpha` 执行 `BLEND_RECONNECT`，否则 `ACCEPT_LIVE`；断连帧只登记 outage，绝不进入稳定历史。
+- **续跑预算**：`evaluate_budget` 比对累计耗时与单趟基线 `baseline_runtime_sec`，输出 `WITHIN_BUDGET / BUDGET_WARNING / BUDGET_EXCEEDED`，续跑总耗时不得超过原单趟基线。
+- **检查点可核对**：`export_checkpoints` 经规范化 JSON 计算 `checkpoint_digest`（SHA-256），序列化统一数值类型，使导出→JSON→载入后摘要字节一致。
+
+### 2.5 节拍兜底与色相保真系统裁定 (`cadence_hue_arbiter`)
+- 仅依据单缸输入 `VatArbitrationInput` 决策，不读取任何邻缸运行态；输出节拍分 `cadence_score` 与色相风险分 `hue_risk_score` 及可解释原因码。
+- **硬门优先**：`safety_breach`、`ood_flagged` 或 $\Delta E \ge$ `hard_halt_delta_e` 一律 `ISOLATE_AND_HALT_VAT`，禁止以车间均线顶替掩盖安全违例。
+- **色相关键等级**：`SILK_HAUTE_COUTURE` 等 `CRITICAL` 等级 `allow_workshop_substitution=false`，退化时返回 `PRESERVE_HUE_WAIT_STABILIZE`，绝不使用会抹平定制色相的车间均线。
+- **可替代等级**：仅在当前仍处于退化（最新帧非 TIER1 或低置信/重插补）且节拍分占优时 `HOLD_CADENCE_SUBSTITUTE`；已恢复 LIVE 且色相在容差内则 `PROCEED_NOMINAL`。
+
+### 2.6 可核对染缸特征单
+- 每缸帧附加 `feature_sheet`，含规范特征、探头兜底、续跑裁定、Welford 标准化、批打分与仲裁结果的 `sheet_digest`（SHA-256），并锚定审计链 `audit_entry_hash` / `audit_seq_no` 与 `neighbor_vat_ids`，可逐缸离线复核且证明邻缸隔离。
+
 ## 3. 退化状态与原因码表
 
 | 原因码 | 触发模块 | 含义与处理策略 |
@@ -56,3 +72,14 @@ $$\delta = x_n - \mu_{n-1}, \quad \mu_n = \mu_{n-1} + \frac{\delta}{n}, \quad M_
 | `EMPTY_BUCKET_ISOLATED` | `shade_leak_probe` | 评测分桶样本数为零，跳过除零计算并隔离标记 |
 | `ALL_NEGATIVE_BUCKET_ISOLATED` | `shade_leak_probe` | 评测分桶全为负样本，返回约定 PR-AUC 与状态码 |
 | `SNAPSHOT_PATH_UNWRITABLE_FALLBACK` | `dyevat_feat_audit` | 目标路径不可写时降级写至系统临时目录 |
+| `PROBE_OFFLINE_HOLD_LAST_STABLE` | `vat_resume_guard` | 断连帧被拒绝入稳，保持最近稳定读数 |
+| `PROBE_RECONNECT_FIRST_FRAME` | `vat_resume_guard` | 断连后首个 LIVE 帧，进入跃变审查 |
+| `RECONNECT_JUMP_HELD` / `RECONNECT_JUMP_BLENDED` | `vat_resume_guard` | 重连首帧硬跃变保持 / 中跃变混合抑制，防止误停缸 |
+| `SAFETY_ENVELOPE_HOLD` | `vat_resume_guard` | 重连读数突破物理安全包络，强制保持稳定值 |
+| `RESUME_RUNTIME_BUDGET_WARNING/EXCEEDED` | `vat_resume_guard` | 续跑耗时接近/突破单趟基线 |
+| `BOUNDED_MEMORY_EVICTION` | `vat_resume_guard` | 达跟踪缸上限，淘汰最久空闲缸以维持内存有界 |
+| `SAFETY_ENVELOPE_OOD_GATE` | `jetdye_batch_packer` | 物理安全门先验置 OOD，弥补单观测冷启动统计距离不足 |
+| `HUE_CRITICAL_SUBSTITUTION_FORBIDDEN` | `cadence_hue_arbiter` | 真丝高定等关键等级禁止车间均线顶替 |
+| `CADENCE_DOMINATES_APPLY_WORKSHOP_MEAN` | `cadence_hue_arbiter` | 可替代等级节拍占优，启用均线兜底守住出缸节拍 |
+| `HUE_RISK_DOMINATES_CADENCE` | `cadence_hue_arbiter` | 色相风险占优，等待探头回稳以防染花 |
+| `HARD_SAFETY_OR_OOD_ISOLATION` | `cadence_hue_arbiter` | 安全/OOD 硬门触发，隔离故障缸不波及邻缸 |

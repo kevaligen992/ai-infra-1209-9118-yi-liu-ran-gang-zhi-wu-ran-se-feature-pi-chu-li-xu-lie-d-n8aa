@@ -2,7 +2,12 @@
   "welford": {
     "eps": 1e-8,
     "clip_z": 10.0,
-    "ddof": 0
+    "ddof": 0,
+    "reference_scale": {
+      "delta_e": 1.2,
+      "bath_ph": 1.5,
+      "bath_temp_c": 18.0
+    }
   },
   "probe_mux": {
     "max_probe_age_sec": 180.0,
@@ -62,5 +67,73 @@
     "psi_bins": 5,
     "ece_bins": 10,
     "psi_alert_threshold": 0.25
+  },
+  "resume_guard": {
+    "jump_guard": {
+      "warmup_samples": 3,
+      "hard_jump_sigma": 6.0,
+      "soft_jump_sigma": 2.5,
+      "blend_alpha": 0.35,
+      "mad_floor": {
+        "delta_e": 0.05,
+        "bath_ph": 0.1,
+        "bath_temp_c": 1.5
+      }
+    },
+    "budget": {
+      "baseline_runtime_sec": 120.0,
+      "runtime_warn_ratio": 0.85,
+      "max_checkpoint_per_vat": 256,
+      "max_tracked_vats": 512
+    },
+    "safety_envelope": {
+      "delta_e_bounds": [0.0, 8.0],
+      "ph_bounds": [3.0, 12.0],
+      "temp_c_bounds": [20.0, 145.0]
+    }
+  },
+  "cadence_hue_arbiter": {
+    "config": {
+      "heavy_imputation_ratio": 0.5,
+      "min_confidence_weight": 0.45,
+      "hard_halt_delta_e": 8.0
+    },
+    "fabric_policies": {
+      "silk": {
+        "fabric_grade": "SILK_HAUTE_COUTURE",
+        "hue_class": "CRITICAL",
+        "hue_weight": 0.95,
+        "allow_workshop_substitution": false,
+        "max_acceptable_delta_e": 0.6
+      },
+      "poly": {
+        "fabric_grade": "POLY_SPANDEX_JERSEY",
+        "hue_class": "SENSITIVE",
+        "hue_weight": 0.6,
+        "allow_workshop_substitution": true,
+        "max_acceptable_delta_e": 1.2
+      },
+      "nylon": {
+        "fabric_grade": "NYLON_TASLAN",
+        "hue_class": "SENSITIVE",
+        "hue_weight": 0.55,
+        "allow_workshop_substitution": true,
+        "max_acceptable_delta_e": 1.4
+      },
+      "cotton": {
+        "fabric_grade": "COMBED_COTTON_TWILL",
+        "hue_class": "STANDARD",
+        "hue_weight": 0.35,
+        "allow_workshop_substitution": true,
+        "max_acceptable_delta_e": 2.0
+      },
+      "canvas": {
+        "fabric_grade": "HEAVY_CANVAS",
+        "hue_class": "STANDARD",
+        "hue_weight": 0.3,
+        "allow_workshop_substitution": true,
+        "max_acceptable_delta_e": 2.5
+      }
+    }
   }
 }
